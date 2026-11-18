@@ -81,8 +81,9 @@ export function recommend(db: DB, userId: string): Recommendation {
   if (mc) {
     const def = misconceptionById(mc.misconceptionId);
     const targeting = questions.filter((q) => q.options.some((o) => o.misconceptionId === mc.misconceptionId)).map((q) => q.id);
-    const shownVariants = db.explanationsShown.filter((e) => e.userId === userId && e.conceptId === def.conceptId).length;
-    if (mc.count >= 3 && mc.correctStreak === 0 && shownVariants < 3) {
+    // Re-teach once per failure streak: only if no new explanation has been viewed since the latest mistake.
+    const explainedSince = db.explanationsShown.some((e) => e.userId === userId && e.conceptId === def.conceptId && e.at > mc.lastAt);
+    if (mc.count >= 3 && mc.correctStreak === 0 && !explainedSince) {
       return {
         kind: "reteach", conceptId: def.conceptId,
         title: `Try a different explanation of ${conceptById(def.conceptId).name}`,

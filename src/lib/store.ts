@@ -14,7 +14,7 @@ const empty = (): DB => ({
 
 export function readDB(): DB {
   try {
-    return { ...empty(), ...JSON.parse(fs.readFileSync(FILE, "utf8")) };
+    return { ...empty(), ...JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ FILE, "utf8")) };
   } catch {
     return empty();
   }

@@ -77,7 +77,8 @@ export function recordAttempt(
   if (!unclear) {
     st.p = bktUpdate(st.p, correct, { guessed: a.confidence === "guess", hinted: a.usedHint });
     st.attempts++;
-    correct ? st.correct++ : st.incorrect++;
+    if (correct) st.correct++;
+    else st.incorrect++;
     st.lastAt = t;
     if (st.p >= 0.85 && st.attempts >= 2 && correct) st.lastMasteredAt = t;
   }
