@@ -1,5 +1,7 @@
 import type { DB, Question } from "../types";
 import { conceptById, misconceptionById, questions, topoOrder, concepts } from "../curriculum";
+import { misconceptionIdsOf } from "../grading";
+import { bank } from "./bank";
 import { activeMisconceptions, effectiveP, statusOf, stateMap } from "./learner";
 
 export interface Recommendation {
@@ -17,7 +19,7 @@ export interface Recommendation {
 /** The diagnostic: one mid-difficulty question per concept, in prerequisite order. */
 export function diagnosticQueue(): Question[] {
   return topoOrder().map((c) => {
-    const qs = questions.filter((q) => q.conceptId === c.id);
+    const qs = questions.filter((q) => q.conceptId === c.id && q.kind === "mcq"); // diagnostic stays quick: multiple choice only
     return qs.find((q) => q.difficulty === 2) ?? qs[0];
   });
 }
@@ -36,12 +38,14 @@ function pickQuestion(db: DB, userId: string, conceptId: string, targetDifficult
   const last = mine[mine.length - 1]?.questionId;
   const counts = new Map<string, number>();
   mine.forEach((a) => counts.set(a.questionId, (counts.get(a.questionId) ?? 0) + 1));
-  let pool = questions.filter((q) => q.conceptId === conceptId && (!onlyIds || onlyIds.includes(q.id)));
+  let pool = bank(db).filter((q) => q.conceptId === conceptId && (!onlyIds || onlyIds.includes(q.id)));
   if (pool.length > 1) pool = pool.filter((q) => q.id !== last); // never repeat the same item back-to-back
+  // Lower is better: unseen items, closest difficulty; at high mastery prefer producing an answer over recognising one.
+  const score = (x: Question) =>
+    (counts.get(x.id) ?? 0) * 10 + Math.abs(x.difficulty - targetDifficulty) - (targetDifficulty === 3 && x.kind !== "mcq" ? 0.5 : 0);
   return pool.sort(
     (a, b) =>
-      (counts.get(a.id) ?? 0) * 10 + Math.abs(a.difficulty - targetDifficulty) -
-      ((counts.get(b.id) ?? 0) * 10 + Math.abs(b.difficulty - targetDifficulty)),
+      score(a) - score(b),
   )[0];
 }
 
@@ -80,10 +84,13 @@ export function recommend(db: DB, userId: string): Recommendation {
   const mc = active.find((m) => m.status !== "addressed") ?? active[0];
   if (mc) {
     const def = misconceptionById(mc.misconceptionId);
-    const targeting = questions.filter((q) => q.options.some((o) => o.misconceptionId === mc.misconceptionId)).map((q) => q.id);
+    const targeting = bank(db).filter((q) => misconceptionIdsOf(q).includes(mc.misconceptionId)).map((q) => q.id);
     // Re-teach once per failure streak: only if no new explanation has been viewed since the latest mistake.
-    const explainedSince = db.explanationsShown.some((e) => e.userId === userId && e.conceptId === def.conceptId && e.at > mc.lastAt);
-    if (mc.count >= 3 && mc.correctStreak === 0 && !explainedSince) {
+    const shownForConcept = db.explanationsShown.filter((e) => e.userId === userId && e.conceptId === def.conceptId);
+    const explainedSince = shownForConcept.some((e) => e.at > mc.lastAt);
+    // Once every explanation style has been tried, stop re-teaching; the instructor is flagged instead (see analytics).
+    const stylesLeft = new Set(shownForConcept.map((e) => e.variant)).size < 3;
+    if (mc.count >= 3 && mc.correctStreak === 0 && !explainedSince && stylesLeft) {
       return {
         kind: "reteach", conceptId: def.conceptId,
         title: `Try a different explanation of ${conceptById(def.conceptId).name}`,

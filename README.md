@@ -1,36 +1,42 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Fahm AI
 
-## Getting Started
+Adaptive learning platform: learner model (Bayesian Knowledge Tracing), misconception detection,
+adaptive next-activity selection, AI tutor, instructor analytics. Next.js + PostgreSQL.
 
-First, run the development server:
+## Setup
 
 ```bash
+npm install
+cp .env.example .env.local      # then set DATABASE_URL
+npm run migrate                 # creates/updates tables
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Optional demo data: `npm run seed` (instructor@demo.test / demo-pass-1, class code DEMO01).
+Promote an admin: `npm run make-admin -- you@example.com`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Scripts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Script | Purpose |
+| --- | --- |
+| `npm run migrate` | Apply `migrations/*.sql` (tracked in `schema_migrations`) |
+| `npm test` | Engine + repository tests (repository tests run on in-process Postgres, no server needed) |
+| `npm run e2e` | Browser walkthrough (needs a running dev server; see `scripts/e2e.mjs`) |
 
-## Learn More
+## Architecture
 
-To learn more about Next.js, take a look at the following resources:
+- `src/lib/engine/*` — pure learning logic (mastery, misconceptions, adaptive selection, analytics).
+- `src/lib/store.ts` — Postgres repository. Each request loads only the rows the caller may see
+  (one learner, or one instructor's class), runs the engine, and persists the changes.
+- `src/lib/grading.ts` — deterministic grading; LLM output never decides correctness.
+- `migrations/` — SQL migrations.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## End-to-end test
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The walkthrough creates throwaway accounts (`*@t.test`) in whatever database `DATABASE_URL` points to, so prefer a dev/staging database.
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npx next dev -p 3060     # in another terminal
+npm run e2e
+npm run e2e:cleanup      # deletes only the *@t.test accounts and their data
+```

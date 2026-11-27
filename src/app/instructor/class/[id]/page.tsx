@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth";
-import { readDB } from "@/lib/store";
+import { loadClassDB } from "@/lib/store";
 import { classAnalytics } from "@/lib/engine/analytics";
 import { concepts } from "@/lib/curriculum";
 import { assignPractice } from "@/app/actions";
@@ -9,16 +10,16 @@ import { Bar, Btn, Card, H1, H2, Shell, inputCls, pct } from "@/components/ui";
 export default async function ClassPage({ params }: PageProps<"/instructor/class/[id]">) {
   const user = await requireRole("instructor");
   const { id } = await params;
-  const db = readDB();
-  const cls = db.classes.find((c) => c.id === id && c.instructorId === user.id); // instructors see only their own classes
-  if (!cls) notFound();
+  const db = await loadClassDB(id, user.id); // returns null unless the class belongs to this instructor
+  if (!db) notFound();
+  const cls = db.classes[0];
   const a = classAnalytics(db, cls);
   const assignments = db.assignments.filter((x) => x.classId === cls.id).slice(-5).reverse();
 
   return (
     <Shell user={user}>
       <H1>{cls.name}</H1>
-      <p className="mb-4 text-sm text-muted">Join code: <b className="font-mono">{cls.code}</b></p>
+      <p className="mb-4 text-sm text-muted">Join code: <b className="font-mono">{cls.code}</b> · <Link href={`/instructor/class/${cls.id}/questions`} className="text-link">Manage questions</Link></p>
 
       <div className="grid gap-4 sm:grid-cols-4">
         <Card><p className="text-sm text-muted">Students</p><p className="text-3xl font-bold">{cls.studentIds.length}</p></Card>
@@ -45,7 +46,7 @@ export default async function ClassPage({ params }: PageProps<"/instructor/class
             <li key={c.id} className="text-sm">
               <div className="flex justify-between"><span>{c.name}</span><span className="text-muted">{c.assessed ? `avg ${pct(c.avg)} · ${pct(c.strugglingPct)} struggling` : "no data"}</span></div>
               <Bar value={c.avg} tone={c.strugglingPct >= 0.5 ? "warn" : "brand"} />
-              {c.strugglingPct >= 0.5 && c.assessed >= 2 && <p className="mt-1 text-xs text-amber-700">Consider a short revision session on {c.name}.</p>}
+              {c.strugglingPct >= 0.5 && c.assessed >= 2 && <p className="mt-1 text-xs text-warning-fg">Consider a short revision session on {c.name}.</p>}
             </li>
           ))}
         </ul>
@@ -63,7 +64,7 @@ export default async function ClassPage({ params }: PageProps<"/instructor/class
                   <td>{s.proficient}/{concepts.length}</td>
                   <td>{pct(s.avgMastery)}</td>
                   <td>{s.diagnosticScore === undefined ? "—" : `${pct(s.diagnosticScore)} → ${pct(s.avgMastery)}`}</td>
-                  <td className="text-amber-700">{s.attention.join("; ") || <span className="text-muted">—</span>}</td>
+                  <td className="text-warning-fg">{s.attention.join("; ") || <span className="text-muted">—</span>}</td>
                 </tr>
               ))}
             </tbody>

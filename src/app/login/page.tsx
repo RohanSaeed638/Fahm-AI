@@ -1,13 +1,17 @@
 import Link from "next/link";
 import { AuthForm } from "@/components/forms";
+import { AuthShell } from "@/components/auth-shell";
+
+export const metadata = { title: "Log in" };
 
 export default function LoginPage() {
   return (
-    <main className="mx-auto w-full max-w-sm flex-1 px-4 py-16">
-      <Link href="/" className="font-bold text-brand">Fahm AI</Link>
-      <h1 className="mb-4 mt-4 text-2xl font-bold">Log in</h1>
+    <AuthShell
+      title="Welcome back"
+      subtitle="Log in to pick up where you left off."
+      footer={<>New to Fahm? <Link href="/register" className="font-medium text-link hover:underline">Create an account</Link></>}
+    >
       <AuthForm mode="login" />
-      <p className="mt-4 text-sm text-muted">New here? <Link href="/register" className="text-brand">Create an account</Link></p>
-    </main>
+    </AuthShell>
   );
 }

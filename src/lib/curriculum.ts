@@ -159,6 +159,8 @@ const q = (
   const id = `q${n}`;
   return {
     id,
+    kind: "mcq",
+    answerText: opts[correctIndex][0],
     conceptId,
     difficulty,
     prompt,
@@ -167,6 +169,26 @@ const q = (
     correctId: `${id}-${correctIndex}`,
     explanation,
     hint,
+  };
+};
+
+const free = (
+  kind: "short" | "numeric",
+  conceptId: string,
+  difficulty: 1 | 2 | 3,
+  prompt: string,
+  code: string | undefined,
+  spec: { accepted?: string[]; numeric?: { answer: number; tolerance?: number }; patterns?: [string, string][] },
+  answerText: string,
+  explanation: string,
+  hint: string,
+): Question => {
+  n++;
+  return {
+    id: `q${n}`, kind, conceptId, difficulty, prompt, code, options: [], correctId: "", answerText, explanation, hint,
+    accepted: spec.accepted,
+    numeric: spec.numeric && { answer: spec.numeric.answer, tolerance: spec.numeric.tolerance ?? 0 },
+    patterns: spec.patterns?.map(([match, misconceptionId]) => ({ match, misconceptionId })),
   };
 };
 
@@ -199,6 +221,15 @@ export const questions: Question[] = [
   q("function-composition", 1, "What does this print?", "def double(n): return n * 2\ndef inc(n): return n + 1\nprint(double(inc(3)))", [["8"], ["7", "m-compose-order"], ["6"], ["5"]], 0, "inc(3)=4 runs first, then double(4)=8.", "Which call is innermost?"),
   q("function-composition", 2, "What does this print?", "def double(n): return n * 2\ndef inc(n): return n + 1\nprint(inc(double(3)))", [["7"], ["8", "m-compose-order"], ["6"], ["4"]], 0, "double(3)=6 first, then inc(6)=7.", "Work from the inside out."),
   q("function-composition", 3, "What happens?", "def inc(n):\n    print(n + 1)\ndef double(n):\n    return n * 2\n\nprint(double(inc(3)))", [["Prints 4 then 8", "m-compose-print"], ["Prints 4 then raises TypeError"], ["Prints 8"], ["Prints 4"]], 1, "inc prints 4 but returns None; double(None) raises TypeError (None * 2).", "What does inc(3) evaluate to?"),
+
+  // ---- Constructed-response items (graded deterministically; wrong-answer patterns map to misconceptions)
+  free("numeric", "variables", 2, "What number does this print?", "a = 5\nb = a\na = 10\nprint(b + a)", { numeric: { answer: 15 }, patterns: [["^20$", "m-var-alias"]] }, "15", "b stays 5 and a is 10, so b + a = 15.", "What value does b hold after a is rebound?"),
+  free("numeric", "conditionals", 3, "What number does this print?", "x = 5\ny = 0\nif x > 3:\n    y = y + 1\nelif x > 1:\n    y = y + 10\nprint(y)", { numeric: { answer: 1 }, patterns: [["^11$", "m-elif-all"]] }, "1", "Only the first true branch runs, so y = 1.", "Can both branches run?"),
+  free("numeric", "function-definition", 2, "How many times is 'hi' printed when this code runs? (enter a number)", "def hello():\n    print('hi')", { numeric: { answer: 0 }, patterns: [["^1$", "m-def-runs"]] }, "0", "hello is defined but never called, so nothing is printed.", "Is the function ever called?"),
+  free("short", "parameters-arguments", 2, "In `def area(w, h):`, what is the technical name for `w` and `h`? (one word)", undefined, { accepted: ["parameter", "parameters"], patterns: [["^arguments?$", "m-param-arg"]] }, "parameters", "Names in the function definition are parameters; the values passed in a call are arguments.", "Is this a definition or a call?"),
+  free("short", "return-values", 2, "What is the value of `result`? (one word or value)", "def add(a, b):\n    print(a + b)\n\nresult = add(2, 3)", { accepted: ["none"], patterns: [["^5$", "m-print-return"]] }, "None", "add has no return statement, so result is None even though 5 was printed.", "What does a function without return give back?"),
+  free("numeric", "scope", 3, "What number does this print?", "x = 10\ndef f():\n    x = 20\n\nf()\nprint(x + 1)", { numeric: { answer: 11 }, patterns: [["^21$", "m-shadow-modifies"]] }, "11", "The x inside f is local; the global x is still 10, so x + 1 = 11.", "Does f change the global x?"),
+  free("numeric", "function-composition", 3, "What number does this print?", "def double(n): return n * 2\ndef inc(n): return n + 1\nprint(inc(double(inc(1))))", { numeric: { answer: 5 } }, "5", "inc(1)=2, double(2)=4, inc(4)=5 — innermost first.", "Work from the inside out."),
 ];
 
 export const conceptById = (id: string) => concepts.find((c) => c.id === id)!;

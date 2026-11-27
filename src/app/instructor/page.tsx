@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
-import { readDB } from "@/lib/store";
+import { classesForInstructor } from "@/lib/store";
 import { createClass } from "@/app/actions";
 import { Btn, Card, H1, H2, Shell, inputCls } from "@/components/ui";
 
 export default async function InstructorHome() {
   const user = await requireRole("instructor");
-  const classes = readDB().classes.filter((c) => c.instructorId === user.id);
+  const classes = await classesForInstructor(user.id);
   return (
     <Shell user={user}>
       <H1>Your classes</H1>
@@ -15,7 +15,7 @@ export default async function InstructorHome() {
           <Link key={c.id} href={`/instructor/class/${c.id}`}>
             <Card className="hover:border-brand">
               <h2 className="font-semibold">{c.name}</h2>
-              <p className="text-sm text-muted">{c.studentIds.length} student(s) · join code <b className="font-mono">{c.code}</b></p>
+              <p className="text-sm text-muted">{c.students} student(s) · join code <b className="font-mono">{c.code}</b></p>
             </Card>
           </Link>
         ))}

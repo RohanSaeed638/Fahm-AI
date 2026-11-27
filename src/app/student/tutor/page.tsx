@@ -1,26 +1,23 @@
 import { requireRole } from "@/lib/auth";
-import { readDB } from "@/lib/store";
+import { loadStudentDB } from "@/lib/store";
 import { concepts } from "@/lib/curriculum";
-import { Card, H1, H2, Shell } from "@/components/ui";
-import { TutorForm } from "@/components/forms";
+import { H1, Shell } from "@/components/ui";
+import { TutorChat } from "@/components/forms";
+
+export const metadata = { title: "AI tutor" };
 
 export default async function Tutor() {
   const user = await requireRole("student");
-  const past = readDB().tutorMessages.filter((m) => m.userId === user.id).slice(-5).reverse();
+  const db = await loadStudentDB(user.id);
+  const history = db.tutorMessages.slice(-6).map((m) => ({ id: m.id, question: m.question, answer: m.answer, provider: m.provider }));
   return (
     <Shell user={user}>
-      <div className="mx-auto max-w-2xl space-y-4">
+      <div className="mx-auto max-w-3xl">
         <H1>AI tutor</H1>
-        <p className="text-sm text-muted">The tutor knows your mastery estimates, active misconceptions and which explanations you have already seen, and tries to guide you rather than hand over answers. Set <code>ANTHROPIC_API_KEY</code> to enable free-form answers; without it, it falls back to curated lesson content.</p>
-        <Card><TutorForm concepts={concepts.map((c) => ({ id: c.id, name: c.name }))} /></Card>
-        {past.length > 0 && (
-          <Card>
-            <H2>Recent questions</H2>
-            <ul className="space-y-3 text-sm">
-              {past.map((m) => <li key={m.id}><b>{m.question}</b><p className="whitespace-pre-wrap text-muted">{m.answer}</p></li>)}
-            </ul>
-          </Card>
-        )}
+        <p className="mb-4 text-sm text-muted">
+          Guides with hints and questions rather than handing over answers. Set <code className="rounded bg-foreground/10 px-1.5 py-0.5 font-mono text-xs">ANTHROPIC_API_KEY</code> for free-form answers; without it, the tutor falls back to curated lesson content.
+        </p>
+        <TutorChat name={user.name} concepts={concepts.map((c) => ({ id: c.id, name: c.name }))} history={history} />
       </div>
     </Shell>
   );

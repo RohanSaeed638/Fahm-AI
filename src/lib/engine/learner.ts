@@ -1,6 +1,8 @@
 import type { Attempt, Confidence, ConceptState, DB, LearnerMisconception } from "../types";
-import { conceptById, questionById } from "../curriculum";
-import { uid, now } from "../store";
+import { conceptById } from "../curriculum";
+import { findQuestion } from "./bank";
+import { uid, now } from "../ids";
+import { grade, misconceptionIdsOf } from "../grading";
 
 /* ---------- Knowledge tracing (Bayesian Knowledge Tracing) ---------- */
 
@@ -23,6 +25,8 @@ export function effectiveP(state: ConceptState | undefined, at = new Date()) {
   const floor = 0.25;
   return state.p > floor ? floor + (state.p - floor) * Math.exp(-days / 45) : state.p;
 }
+
+export const daysSince = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
 
 export type MasteryStatus =
   | "not_assessed" | "not_started" | "learning" | "developing" | "proficient" | "needs_revision";
@@ -62,10 +66,13 @@ export interface AttemptResult {
  */
 export function recordAttempt(
   db: DB,
-  a: { userId: string; questionId: string; optionId: string; confidence: Confidence; usedHint: boolean; context: "diagnostic" | "practice" },
+  a: { userId: string; questionId: string; response: string; confidence: Confidence; usedHint: boolean; context: "diagnostic" | "practice" },
 ): AttemptResult {
-  const q = questionById(a.questionId);
-  const correct = a.optionId === q.correctId;
+  const q = findQuestion(db, a.questionId);
+  if (!q) throw new Error("Unknown question");
+  const g = grade(q, a.response);
+  if (!g.valid) throw new Error("Uninterpretable response"); // callers validate first
+  const correct = g.correct;
   const t = now();
   let st = db.conceptStates.find((s) => s.userId === a.userId && s.conceptId === q.conceptId);
   if (!st) {
@@ -83,7 +90,7 @@ export function recordAttempt(
     if (st.p >= 0.85 && st.attempts >= 2 && correct) st.lastMasteredAt = t;
   }
   const attempt: Attempt = {
-    id: uid(), userId: a.userId, questionId: q.id, conceptId: q.conceptId, optionId: a.optionId, correct,
+    id: uid(), userId: a.userId, questionId: q.id, conceptId: q.conceptId, optionId: q.kind === "mcq" ? a.response : "", response: a.response.slice(0, 200), correct,
     confidence: a.confidence, usedHint: a.usedHint, context: a.context, at: t, pBefore, pAfter: st.p,
   };
   db.attempts.push(attempt);
@@ -91,13 +98,12 @@ export function recordAttempt(
   const result: AttemptResult = { attempt, correct };
   if (unclear) return result;
 
-  const chosen = q.options.find((o) => o.id === a.optionId);
   const find = (id: string) => db.misconceptions.find((m) => m.userId === a.userId && m.misconceptionId === id);
 
-  if (!correct && chosen?.misconceptionId) {
-    let m = find(chosen.misconceptionId);
+  if (!correct && g.misconceptionId) {
+    let m = find(g.misconceptionId);
     if (!m) {
-      m = { userId: a.userId, misconceptionId: chosen.misconceptionId, status: "suspected", evidence: [], count: 0, correctStreak: 0, firstAt: t, lastAt: t };
+      m = { userId: a.userId, misconceptionId: g.misconceptionId, status: "suspected", evidence: [], count: 0, correctStreak: 0, firstAt: t, lastAt: t };
       db.misconceptions.push(m);
     }
     const wasResolved = m.status === "resolved_provisionally";
@@ -111,8 +117,7 @@ export function recordAttempt(
     result.misconceptionStatus = m.status;
   } else if (correct && a.confidence !== "guess") {
     // A correct answer on a question that exposes the misconception is evidence it is being resolved.
-    const targeted = new Set(q.options.map((o) => o.misconceptionId).filter(Boolean) as string[]);
-    for (const id of targeted) {
+    for (const id of misconceptionIdsOf(q)) {
       const m = find(id);
       if (!m || m.status === "resolved_provisionally") continue;
       m.correctStreak++;
@@ -144,9 +149,10 @@ export function diagnosticFindings(db: DB, userId: string): DiagnosticFinding[] 
   return db.attempts
     .filter((a) => a.userId === userId && a.context === "diagnostic")
     .map((a) => {
-      const q = questionById(a.questionId);
+      const q = findQuestion(db, a.questionId);
+      if (!q) return { conceptId: a.conceptId, conceptName: conceptById(a.conceptId).name, outcome: "knowledge_gap" as const, note: "Question no longer available." };
       const name = conceptById(a.conceptId).name;
-      const chosen = q.options.find((o) => o.id === a.optionId);
+      const matched = grade(q, a.response ?? a.optionId); // older records only have optionId
       let outcome: DiagnosticFinding["outcome"];
       let note: string;
       if (a.confidence === "unclear") {
@@ -155,7 +161,7 @@ export function diagnosticFindings(db: DB, userId: string): DiagnosticFinding[] 
         outcome = "possible_guess"; note = "Correct, but you marked it as a guess — treated as weak evidence.";
       } else if (a.correct) {
         outcome = "demonstrated"; note = "Correct. One question is preliminary evidence; practice will confirm it.";
-      } else if (chosen?.misconceptionId) {
+      } else if (matched.misconceptionId) {
         outcome = "possible_misconception"; note = "Your answer matches a common pattern. More evidence is needed before we are sure.";
       } else {
         outcome = "knowledge_gap"; note = a.confidence === "sure" ? "Incorrect despite confidence — worth reviewing (could also be a slip)." : "Incorrect — likely a gap to work on.";

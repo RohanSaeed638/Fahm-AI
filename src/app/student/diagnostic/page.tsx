@@ -1,21 +1,21 @@
 import { requireRole } from "@/lib/auth";
-import { readDB } from "@/lib/store";
+import { loadStudentDB } from "@/lib/store";
 import { diagnosticQueue, nextDiagnosticQuestion } from "@/lib/engine/adaptive";
 import { diagnosticFindings } from "@/lib/engine/learner";
 import { Bar, Card, H1, H2, LinkBtn, Shell } from "@/components/ui";
 import { QuestionCard } from "@/components/question";
 
 const outcomeLabel = {
-  demonstrated: ["Demonstrated", "text-emerald-700"],
-  possible_guess: ["Possible guess", "text-amber-700"],
-  possible_misconception: ["Possible misconception", "text-red-700"],
-  knowledge_gap: ["Knowledge gap", "text-red-700"],
-  unclear_question: ["Unclear question", "text-slate-600"],
+  demonstrated: ["Demonstrated", "text-success-fg"],
+  possible_guess: ["Possible guess", "text-warning-fg"],
+  possible_misconception: ["Possible misconception", "text-danger-fg"],
+  knowledge_gap: ["Knowledge gap", "text-danger-fg"],
+  unclear_question: ["Unclear question", "text-muted"],
 } as const;
 
 export default async function Diagnostic() {
   const user = await requireRole("student");
-  const db = readDB();
+  const db = (await loadStudentDB(user.id));
   const q = nextDiagnosticQuestion(db, user.id);
   const total = diagnosticQueue().length;
   const findings = diagnosticFindings(db, user.id);

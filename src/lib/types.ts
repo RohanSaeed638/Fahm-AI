@@ -41,14 +41,33 @@ export interface QuestionOption {
   misconceptionId?: string;
 }
 
+export type QuestionKind = "mcq" | "short" | "numeric";
+
+/** Rubric-style rule: a normalized response matching `match` (regex source) signals a misconception. */
+export interface MisconceptionPattern {
+  match: string;
+  misconceptionId: string;
+}
+
 export interface Question {
   id: string;
+  kind: QuestionKind;
   conceptId: string;
   difficulty: 1 | 2 | 3;
   prompt: string;
   code?: string;
+  /** mcq only */
   options: QuestionOption[];
   correctId: string;
+  /** short: accepted normalized answers. numeric: answer + tolerance. */
+  accepted?: string[];
+  numeric?: { answer: number; tolerance: number };
+  /** short/numeric: patterns mapping specific wrong answers to misconceptions */
+  patterns?: MisconceptionPattern[];
+  /** human-readable correct answer shown in feedback */
+  answerText: string;
+  /** Where the item came from. AI-generated items are always saved as drafts for human review. */
+  source?: "human" | "ai";
   explanation: string;
   hint: string;
 }
@@ -68,7 +87,10 @@ export interface Attempt {
   userId: string;
   questionId: string;
   conceptId: string;
+  /** option id (mcq) */
   optionId: string;
+  /** free-text / numeric response, or the option id for mcq */
+  response?: string;
   correct: boolean;
   confidence: Confidence;
   usedHint: boolean;
@@ -153,6 +175,19 @@ export interface AuditEntry {
   at: string;
 }
 
+export type AuthoredStatus = "draft" | "published" | "retired";
+
+/** An instructor-authored question, scoped to one class. Only validated questions can be published. */
+export interface AuthoredQuestion {
+  id: string;
+  classId: string;
+  authorId: string;
+  status: AuthoredStatus;
+  question: Question;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DB {
   users: User[];
   sessions: Session[];
@@ -164,4 +199,6 @@ export interface DB {
   explanationsShown: ExplanationShown[];
   tutorMessages: TutorMessage[];
   audit: AuditEntry[];
+  /** Instructor-authored questions visible to this view (students: published only, from their classes). */
+  authored: AuthoredQuestion[];
 }

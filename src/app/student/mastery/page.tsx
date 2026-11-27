@@ -1,12 +1,12 @@
 import { requireRole } from "@/lib/auth";
-import { readDB } from "@/lib/store";
+import { loadStudentDB } from "@/lib/store";
 import { topoOrder, conceptById } from "@/lib/curriculum";
 import { effectiveP, estimateConfidence, stateMap, statusOf } from "@/lib/engine/learner";
 import { Bar, Card, H1, Shell, StatusBadge, pct } from "@/components/ui";
 
 export default async function Mastery() {
   const user = await requireRole("student");
-  const states = stateMap(readDB(), user.id);
+  const states = stateMap((await loadStudentDB(user.id)), user.id);
   return (
     <Shell user={user}>
       <H1>Concept mastery map</H1>

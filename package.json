@@ -7,22 +7,29 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test scripts/engine.test.ts",
-    "seed": "tsx scripts/seed-demo.ts",
-    "make-admin": "tsx scripts/make-admin.ts"
+    "test": "tsx --test scripts/*.test.ts",
+    "seed": "tsx scripts/seed-demo.mts",
+    "make-admin": "tsx scripts/make-admin.mts",
+    "e2e": "node scripts/e2e.mjs",
+    "migrate": "tsx scripts/migrate.mts",
+    "e2e:cleanup": "tsx scripts/e2e-cleanup.mts"
   },
   "dependencies": {
     "next": "16.4.6",
+    "pg": "^8.23.1",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.5.16",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "playwright-core": "^1.65.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5"
